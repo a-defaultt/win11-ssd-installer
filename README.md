@@ -9,6 +9,32 @@ local `Administrators`-group account is created automatically during OOBE.
 **Start here:** [`HOWTO.md`](HOWTO.md) — step-by-step run instructions, including
 a hardware caveat (bus power) that will otherwise look like a driver bug.
 
+## Installation and boot verification
+
+The virtual machine writes to the physical SSD. Installation and verification are separate runs. Verification boots the installed system from the SSD and requires a human to check the result.
+
+```mermaid
+flowchart TD
+    A["Select the external SSD"] --> B{"Privileged process, USB disk and no mounted partitions?"}
+    B -->|No| C["Stop before writing"]
+    B -->|Yes| D{"Which run?"}
+    D -->|Install| E["Confirm disk wipe and prepare unattended media"]
+    E --> F{"Media ready and disk wipe confirmed?"}
+    F -->|No| C
+    F -->|Yes| G["Erase selected disk"]
+    G --> H["Boot Windows setup in offline QEMU with UEFI and TPM"]
+    H --> I["Install Windows to the physical SSD"]
+    I --> J["Finish setup and shut down"]
+    J --> K["Start a separate verification run"]
+    K --> A
+    D -->|Verify| L["Boot the SSD without installer media"]
+    L --> M{"Expected Windows session visible?"}
+    M -->|Yes| N["Boot verified in the VM"]
+    M -->|No| O["Record the failure and investigate"]
+```
+
+**Data loss warning.** Installation erases the selected drive. Check its identity and backups before confirming. Verification can also write to the disk during boot. See [the installation guide](HOWTO.md) for the full checks.
+
 ## Prerequisites
 
 - Packages: `qemu-system-x86`, `ovmf`, `swtpm`, `swtpm-tools`, `gdisk`, `genisoimage`, `socat`.
@@ -35,23 +61,7 @@ Full details, troubleshooting, and the reasoning behind the design are in
 
 ## Notes
 
-- **Default credentials:** the local account `Admin` is created with the
-  placeholder password `ChangeMe123!`. It appears in two places in
-  `unattend.xml` (the `LocalAccount` block and the matching `AutoLogon` block).
-
-  **Change it before running `install.sh`:**
-
-  ```bash
-  sed -i 's|ChangeMe123!|YourNewPassword|g' unattend.xml   # replaces both occurrences
-  grep -c 'YourNewPassword' unattend.xml                   # should print 2
-  ```
-
-  (If your password contains `|`, `&` or `\`, edit the two `<Value>` lines by
-  hand instead.) Don't commit a real password: `unattend.xml` stores it in
-  plaintext.
-
-  **Change it again after first login:** in an elevated Command Prompt run
-  `net user Admin *`, or use Settings → Accounts → Sign-in options → Password.
+- **Protect the local account.** Replace the sample credentials in a private working copy before installation. Use a unique password, change it after first sign-in and keep the completed answer file out of version control.
 - If `verify.sh` shows "no bootable device", the install has not necessarily failed.
   It boots from a blank OVMF varstore with no NVRAM boot entry, so it relies on the
   UEFI removable fallback `\EFI\Boot\BOOTX64.EFI`, which Windows does not always
